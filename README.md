@@ -112,6 +112,8 @@ MAIL_FROM="MailFlow <the-ethereal-username>"
 
 For real delivery, use your provider's SMTP settings (with Gmail this needs an App Password). Providers limit how many messages you may send. Only email people who agreed to hear from you.
 
+The automated tests use a temporary local SMTP server and do not use or verify these provider credentials. To test real delivery, configure your provider's values in `server/.env` and send a message from the application.
+
 ## Environment variables
 
 All of these go in `server/.env`. The frontend needs none.
@@ -214,7 +216,7 @@ The tests use the `mailflow_test` database (which they erase) and a temporary lo
 
 ## Screenshots
 
-Taken during interface testing with sample data, a local test mail server and temporary in-memory storage in place of MongoDB.
+These screenshots are illustrative UI captures with sample data and temporary in-memory storage; they do not demonstrate MongoDB persistence. The API tests described above verify persistence using a real MongoDB test database.
 
 ![Login](docs/screenshots/login.png)
 ![Compose Mail](docs/screenshots/compose.png)
