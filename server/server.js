@@ -1,10 +1,14 @@
 import 'dotenv/config';
 import { createApp } from './app.js';
 import { connectDB } from './config/db.js';
-import { checkEnv } from './config/env.js';
+import { checkEnv, getAllowedOrigins } from './config/env.js';
 
 try {
   checkEnv();
+  if (!process.env.RESEND_API_KEY || !process.env.RESEND_FROM) {
+    console.warn('RESEND_API_KEY or RESEND_FROM is not set: sending email will fail until both are configured.');
+  }
+  console.log(`Allowed browser origins: ${getAllowedOrigins().join(', ')}`);
   await connectDB(process.env.MONGO_URI);
 
   const port = Number(process.env.PORT) || 5050;

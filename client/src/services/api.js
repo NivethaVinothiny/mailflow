@@ -5,12 +5,16 @@ export const getToken = () => sessionStorage.getItem(TOKEN_KEY);
 export const setToken = (token) => sessionStorage.setItem(TOKEN_KEY, token);
 export const clearToken = () => sessionStorage.removeItem(TOKEN_KEY);
 
+// Empty in development (the Vite proxy handles /api). In production, set VITE_API_URL
+// to the backend address, for example https://mailflow-api.onrender.com
+const API_BASE = `${(import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '')}/api`;
+
 async function request(path, { method = 'GET', body } = {}) {
   const token = getToken();
   let response;
 
   try {
-    response = await fetch(`/api${path}`, {
+    response = await fetch(`${API_BASE}${path}`, {
       method,
       headers: {
         'Content-Type': 'application/json',

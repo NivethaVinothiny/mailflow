@@ -149,3 +149,42 @@ test('repeated failed logins are rate limited', async () => {
   }
   assert.equal(status, 429);
 });
+
+test('health endpoint needs no login and exposes no secrets', async () => {
+  const { status, data } = await call('/health', { auth: null });
+  assert.equal(status, 200);
+  assert.deepEqual(data, { status: 'ok', database: 'connected' });
+});
+
+test('CORS allows only the configured origins, ignoring trailing slashes', async () => {
+  const previous = process.env.CLIENT_URL;
+  process.env.CLIENT_URL = 'https://app.netlify.app/, http://localhost:5173';
+  const app = createApp().listen(0);
+  await new Promise((resolve) => app.once('listening', resolve));
+  const url = `http://127.0.0.1:${app.address().port}/api/health`;
+  const allowed = await fetch(url, { headers: { Origin: 'https://app.netlify.app' } });
+  const other = await fetch(url, { headers: { Origin: 'https://evil.example' } });
+  app.close();
+  process.env.CLIENT_URL = previous;
+  assert.equal(allowed.headers.get('access-control-allow-origin'), 'https://app.netlify.app');
+  assert.equal(other.headers.get('access-control-allow-origin'), null);
+});
+
+test('with TRUST_PROXY, rate limits follow the forwarded visitor IP', async () => {
+  process.env.TRUST_PROXY = '1';
+  const app = createApp().listen(0);
+  await new Promise((resolve) => app.once('listening', resolve));
+  const attempt = (ip) =>
+    fetch(`http://127.0.0.1:${app.address().port}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip },
+      body: JSON.stringify({ email: 'admin@example.com', password: 'wrong' }),
+    });
+  let blocked;
+  for (let i = 0; i < 11; i += 1) blocked = await attempt('203.0.113.7');
+  const otherVisitor = await attempt('203.0.113.8');
+  app.close();
+  delete process.env.TRUST_PROXY;
+  assert.equal(blocked.status, 429);
+  assert.equal(otherVisitor.status, 401);
+});

@@ -89,3 +89,29 @@ See `server/.env.example`. Never commit `server/.env`. The JWT secret should be 
 | GET | `/api/mail/history` | Bearer | List latest 100 attempts |
 
 `recipients` may be a comma-separated string or array of up to 100 addresses.
+
+## Deployment (MongoDB Atlas + Render + Netlify)
+
+| Part | Service | Config file |
+| --- | --- | --- |
+| Database | MongoDB Atlas (free M0 cluster) | none |
+| Backend API | Render web service | `render.yaml` |
+| Frontend | Netlify | `netlify.toml` |
+
+**Backend environment variables (Render dashboard):** `MONGO_URI` (Atlas connection string ending in `/mailflow`), `CLIENT_URL` (the Netlify address, no path; several addresses can be separated by commas), `RESEND_API_KEY`, `RESEND_FROM`. `JWT_SECRET`, `JWT_EXPIRES_IN`, `TRUST_PROXY` and `NODE_VERSION` are set by `render.yaml`.
+
+**Frontend environment variable (Netlify dashboard):** `VITE_API_URL`, the Render address such as `https://mailflow-api.onrender.com`. It is read when the site is built, so redeploy after changing it.
+
+**Atlas notes:** under Network Access, allow `0.0.0.0/0`, because Render's free plan has no fixed IP address. The database user's password protects the data, so make it long and random.
+
+**Admin account:** run this once on your own computer, with the Atlas address in your shell only (never in a committed file):
+
+```bash
+cd server
+MONGO_URI="your-atlas-string" ADMIN_EMAIL="you@example.com" ADMIN_PASSWORD="your-password" npm run create-admin
+```
+
+**Resend notes:** `RESEND_FROM` must use a sender or domain verified in Resend. Without a verified domain, Resend only delivers test messages to your own account email.
+
+**Check the backend:** open `https://your-backend/api/health`. It should show `"status":"ok"` and `"database":"connected"`. On Render's free plan the service sleeps when idle, so the first request after a pause can take about a minute.
+

@@ -8,3 +8,11 @@ export function checkEnv() {
     throw new Error('JWT_SECRET must be at least 32 characters long');
   }
 }
+
+// CLIENT_URL may hold several comma-separated origins, with or without a trailing slash.
+export function getAllowedOrigins() {
+  return (process.env.CLIENT_URL || 'http://localhost:5173')
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+}
