@@ -1,10 +1,10 @@
-// Integration tests. They need a running MongoDB and use a throwaway local SMTP server,
-// so no real email is sent. Run with: npm test
+// Integration tests for application behavior. Provider calls use a throwaway local
+// HTTP server; they are not a claim of real Resend or inbox delivery.
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { after, before, test } from 'node:test';
 import bcrypt from 'bcrypt';
 import mongoose from 'mongoose';
-import { SMTPServer } from 'smtp-server';
 import { createApp } from '../app.js';
 import Admin from '../models/Admin.js';
 import EmailHistory from '../models/EmailHistory.js';
@@ -12,40 +12,41 @@ import EmailHistory from '../models/EmailHistory.js';
 const MONGO_URI = process.env.TEST_MONGO_URI || 'mongodb://127.0.0.1:27017/mailflow_test';
 const password = 'test-only-password';
 const delivered = [];
-let smtp;
+let provider;
 let server;
 let base;
 let token;
 
 before(async () => {
-  // The database is wiped below, so refuse anything that is not clearly a test database.
   assert.match(new URL(MONGO_URI).pathname, /_test$/, 'TEST_MONGO_URI database name must end in _test');
 
-  smtp = new SMTPServer({
-    authOptional: true,
-    disabledCommands: ['STARTTLS', 'AUTH'],
-    onRcptTo(address, session, done) {
-      done(address.address.startsWith('reject') ? new Error('Mailbox unavailable') : undefined);
-    },
-    onData(stream, session, done) {
-      let raw = '';
-      stream.on('data', (chunk) => (raw += chunk));
-      stream.on('end', () => {
-        delivered.push({ to: session.envelope.rcptTo.map((r) => r.address), raw });
-        done();
-      });
-    },
+  provider = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (chunk) => (raw += chunk));
+    req.on('end', () => {
+      const payload = JSON.parse(raw);
+      const to = payload.to[0];
+      res.setHeader('Content-Type', 'application/json');
+      if (req.headers.authorization !== 'Bearer test-resend-key') {
+        res.statusCode = 401;
+        res.end(JSON.stringify({ message: 'Unauthorized' }));
+      } else if (to === 'reject@example.com') {
+        res.statusCode = 422;
+        res.end(JSON.stringify({ message: 'Mailbox unavailable' }));
+      } else {
+        delivered.push(payload);
+        res.statusCode = 200;
+        res.end(JSON.stringify({ id: `test-${delivered.length}` }));
+      }
+    });
   });
-  await new Promise((resolve) => smtp.listen(0, '127.0.0.1', resolve));
+  await new Promise((resolve) => provider.listen(0, '127.0.0.1', resolve));
 
   Object.assign(process.env, {
     JWT_SECRET: 'test-only-secret-that-is-longer-than-32-characters',
-    SMTP_HOST: '127.0.0.1',
-    SMTP_PORT: String(smtp.server.address().port),
-    SMTP_SECURE: 'false',
-    SMTP_USER: '',
-    SMTP_PASS: '',
-    MAIL_FROM: 'MailFlow <sender@example.com>',
+    RESEND_API_KEY: 'test-resend-key',
+    RESEND_FROM: 'MailFlow <sender@example.com>',
+    RESEND_API_URL: `http://127.0.0.1:${provider.address().port}/emails`,
   });
 
   await mongoose.connect(MONGO_URI, { serverSelectionTimeoutMS: 5000 });
@@ -59,7 +60,7 @@ before(async () => {
 
 after(async () => {
   server?.close();
-  smtp?.close();
+  provider?.close();
   if (mongoose.connection.readyState === 1) await mongoose.connection.dropDatabase();
   await mongoose.disconnect();
 });
@@ -93,7 +94,8 @@ test('login validates input and checks the password', async () => {
   token = ok.data.token;
 });
 
-test('send rejects invalid input without sending anything', async () => {
+test('send rejects invalid input without calling the provider', async () => {
+  const beforeCount = delivered.length;
   const bad = [
     mail(''),
     mail('good@example.com, not-an-email'),
@@ -103,18 +105,15 @@ test('send rejects invalid input without sending anything', async () => {
     mail(Array.from({ length: 101 }, (_, i) => `u${i}@example.com`)),
   ];
   for (const body of bad) assert.equal((await call('/mail/send', { body })).status, 400);
-  assert.equal(delivered.length, 0);
+  assert.equal(delivered.length, beforeCount);
 });
 
-test('each recipient gets a private copy and duplicates are removed', async () => {
+test('each recipient gets a separate private provider request and duplicates are removed', async () => {
+  const beforeCount = delivered.length;
   const res = await call('/mail/send', { body: mail('alice@example.com, bob@example.com, ALICE@example.com') });
   assert.equal(res.data.status, 'Success');
-  assert.equal(delivered.length, 2);
-  for (const message of delivered) {
-    assert.equal(message.to.length, 1);
-    const other = message.to[0].toLowerCase() === 'alice@example.com' ? 'bob@example.com' : 'alice@example.com';
-    assert.ok(!message.raw.toLowerCase().includes(other));
-  }
+  assert.equal(delivered.length - beforeCount, 2);
+  assert.deepEqual(delivered.slice(beforeCount).map((m) => m.to[0]).sort(), ['alice@example.com', 'bob@example.com']);
 });
 
 test('partial and total failures are reported', async () => {
@@ -127,11 +126,11 @@ test('partial and total failures are reported', async () => {
   assert.equal(failed.data.status, 'Failed');
 });
 
-test('an unreachable mail server is recorded as Failed', async () => {
-  const port = process.env.SMTP_PORT;
-  process.env.SMTP_PORT = '1';
+test('an unreachable provider is recorded as Failed', async () => {
+  const url = process.env.RESEND_API_URL;
+  process.env.RESEND_API_URL = 'http://127.0.0.1:1/emails';
   const res = await call('/mail/send', { body: mail('d@example.com') });
-  process.env.SMTP_PORT = port;
+  process.env.RESEND_API_URL = url;
   assert.equal(res.data.status, 'Failed');
 });
 

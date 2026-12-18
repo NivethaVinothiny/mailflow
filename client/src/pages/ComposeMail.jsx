@@ -59,11 +59,6 @@ export default function ComposeMail() {
               ))}
             </ul>
           )}
-          {notice.previewUrl && (
-            <a href={notice.previewUrl} target="_blank" rel="noreferrer">
-              Preview a test message on Ethereal
-            </a>
-          )}
         </Notification>
       )}
 

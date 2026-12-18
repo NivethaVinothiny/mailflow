@@ -1,5 +1,4 @@
-import nodemailer from 'nodemailer';
-import { createTransporter } from '../config/mailer.js';
+import { getMailConfig, sendWithResend } from '../config/mailer.js';
 import EmailHistory from '../models/EmailHistory.js';
 import { validateMail } from '../utils/validation.js';
 
@@ -8,51 +7,29 @@ const BATCH_SIZE = 5;
 // Each recipient gets a separate message, so nobody sees anyone else's address.
 async function deliver({ recipients, subject, body }) {
   const failures = [];
-  let previewUrl = '';
-  let transporter;
-
-  try {
-    transporter = createTransporter();
-    // Fails fast on a wrong host or password instead of retrying for every recipient.
-    await transporter.verify();
-
-    for (let i = 0; i < recipients.length; i += BATCH_SIZE) {
-      const batch = recipients.slice(i, i + BATCH_SIZE);
-      const results = await Promise.allSettled(
-        batch.map((to) =>
-          transporter.sendMail({
-            from: process.env.MAIL_FROM || process.env.SMTP_USER,
-            to,
-            subject,
-            text: body,
-          }),
-        ),
-      );
-
-      results.forEach((result, index) => {
-        if (result.status === 'rejected') {
-          failures.push({ email: batch[index], reason: result.reason.message });
-        } else {
-          // Only Ethereal returns a preview link; other providers return false.
-          previewUrl ||= nodemailer.getTestMessageUrl(result.value) || '';
-        }
-      });
-    }
-  } catch (error) {
-    failures.length = 0;
-    failures.push(...recipients.map((email) => ({ email, reason: error.message })));
-  } finally {
-    transporter?.close();
+  const config = getMailConfig();
+  if (config.error) {
+    return { failures: recipients.map((email) => ({ email, reason: config.error })) };
   }
 
-  return { failures, previewUrl };
+  for (let i = 0; i < recipients.length; i += BATCH_SIZE) {
+    const batch = recipients.slice(i, i + BATCH_SIZE);
+    const results = await Promise.allSettled(
+      batch.map((to) => sendWithResend({ ...config, to, subject, text: body })),
+    );
+    results.forEach((result, index) => {
+      if (result.status === 'rejected') failures.push({ email: batch[index], reason: result.reason.message });
+    });
+  }
+
+  return { failures };
 }
 
 export async function sendMail(req, res) {
   const { error, data } = validateMail(req.body);
   if (error) return res.status(400).json({ message: error });
 
-  const { failures, previewUrl } = await deliver(data);
+  const { failures } = await deliver(data);
   const total = data.recipients.length;
   const accepted = total - failures.length;
   const status = failures.length === 0 ? 'Success' : accepted === 0 ? 'Failed' : 'Partial';
@@ -77,7 +54,6 @@ export async function sendMail(req, res) {
     accepted,
     failed: failures,
     historySaved,
-    previewUrl,
   });
 }
 

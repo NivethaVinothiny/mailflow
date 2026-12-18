@@ -16,7 +16,7 @@ export function parseRecipients(input) {
 
   for (const item of items) {
     const email = typeof item === 'string' ? item.trim() : '';
-    if (email) unique.set(email.toLowerCase(), email);
+    if (email) unique.set(email.toLowerCase(), email.toLowerCase());
   }
 
   return [...unique.values()];

@@ -1,22 +1,41 @@
-import nodemailer from 'nodemailer';
+export function getMailConfig() {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const from = process.env.RESEND_FROM?.trim();
 
-export function createTransporter() {
-  const { SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS } = process.env;
-
-  if (!SMTP_HOST) {
-    throw new Error('SMTP is not configured. Set the SMTP_ values in server/.env');
+  if (!apiKey || !from) {
+    return { error: 'Email delivery is not configured. Set RESEND_API_KEY and RESEND_FROM in server/.env.' };
   }
 
-  return nodemailer.createTransport({
-    host: SMTP_HOST,
-    port: Number(SMTP_PORT) || 587,
-    secure: SMTP_SECURE === 'true',
-    // Some local test servers need no login, so auth is optional.
-    auth: SMTP_USER ? { user: SMTP_USER, pass: SMTP_PASS } : undefined,
-    pool: true,
-    maxConnections: 3,
-    connectionTimeout: 10000,
-    greetingTimeout: 10000,
-    socketTimeout: 20000,
-  });
+  return {
+    apiKey,
+    from,
+    apiUrl: (process.env.RESEND_API_URL || 'https://api.resend.com/emails').trim(),
+  };
+}
+
+export async function sendWithResend({ apiKey, apiUrl, from, to, subject, text }) {
+  let response;
+  try {
+    response = await fetch(apiUrl, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ from, to: [to], subject, text }),
+      signal: AbortSignal.timeout(20000),
+    });
+  } catch (error) {
+    throw new Error(error.name === 'TimeoutError' ? 'Resend timed out' : `Could not reach Resend: ${error.message}`);
+  }
+
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    const reason = payload?.message || payload?.error || `Resend returned HTTP ${response.status}`;
+    throw new Error(reason);
+  }
+  if (!payload?.id) {
+    throw new Error('Resend returned a successful response without a message ID');
+  }
+  return payload.id;
 }

@@ -11,6 +11,6 @@ export function parseRecipients(text) {
     .split(',')
     .map((email) => email.trim())
     .filter(Boolean)
-    .forEach((email) => unique.set(email.toLowerCase(), email));
+    .forEach((email) => unique.set(email.toLowerCase(), email.toLowerCase()));
   return [...unique.values()];
 }
