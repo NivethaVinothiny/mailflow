@@ -2,12 +2,14 @@
 // HTTP server; they are not a claim of real Resend or inbox delivery.
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { randomBytes } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import bcrypt from 'bcrypt';
 import mongoose from 'mongoose';
 import { createApp } from '../app.js';
 import Admin from '../models/Admin.js';
 import EmailHistory from '../models/EmailHistory.js';
+import { seedAdmin } from '../utils/seedAdmin.js';
 
 const MONGO_URI = process.env.TEST_MONGO_URI || 'mongodb://127.0.0.1:27017/mailflow_test';
 const password = 'test-only-password';
@@ -187,4 +189,66 @@ test('with TRUST_PROXY, rate limits follow the forwarded visitor IP', async () =
   delete process.env.TRUST_PROXY;
   assert.equal(blocked.status, 429);
   assert.equal(otherVisitor.status, 401);
+});
+
+test('seedAdmin creates an admin when one does not exist', async () => {
+  const email = 'seed-create@example.com';
+  const seedPassword = `Seed!${randomBytes(18).toString('hex')}`;
+  await Admin.deleteOne({ email });
+  process.env.SEED_ADMIN_EMAIL = email;
+  process.env.SEED_ADMIN_PASSWORD = seedPassword;
+  const logs = [];
+  const originalLog = console.log;
+  const originalWarn = console.warn;
+  console.log = (...args) => logs.push(args.join(' '));
+  console.warn = (...args) => logs.push(args.join(' '));
+  try {
+    assert.equal(await seedAdmin(), 'seeded');
+  } finally {
+    console.log = originalLog;
+    console.warn = originalWarn;
+  }
+  const admin = await Admin.findOne({ email }).lean();
+  assert.ok(admin);
+  assert.ok(await bcrypt.compare(seedPassword, admin.passwordHash));
+  assert.ok(!logs.join('\n').includes(seedPassword));
+  delete process.env.SEED_ADMIN_EMAIL;
+  delete process.env.SEED_ADMIN_PASSWORD;
+  await Admin.deleteOne({ email });
+});
+
+test('seedAdmin does not overwrite an existing admin', async () => {
+  const email = 'seed-existing@example.com';
+  const originalHash = await bcrypt.hash(`Existing!${randomBytes(18).toString('hex')}`, 12);
+  await Admin.findOneAndUpdate(
+    { email },
+    { email, passwordHash: originalHash },
+    { upsert: true, runValidators: true },
+  );
+  process.env.SEED_ADMIN_EMAIL = email;
+  process.env.SEED_ADMIN_PASSWORD = `Replacement!${randomBytes(18).toString('hex')}`;
+  assert.equal(await seedAdmin(), 'exists');
+  const admin = await Admin.findOne({ email }).lean();
+  assert.equal(admin.passwordHash, originalHash);
+  delete process.env.SEED_ADMIN_EMAIL;
+  delete process.env.SEED_ADMIN_PASSWORD;
+  await Admin.deleteOne({ email });
+});
+
+test('seedAdmin skips invalid variables and warns without values', async () => {
+  const invalidPassword = `Invalid!${randomBytes(18).toString('hex')}`;
+  process.env.SEED_ADMIN_EMAIL = 'not-an-email';
+  process.env.SEED_ADMIN_PASSWORD = invalidPassword;
+  const warnings = [];
+  const originalWarn = console.warn;
+  console.warn = (...args) => warnings.push(args.join(' '));
+  try {
+    assert.equal(await seedAdmin(), 'skipped');
+  } finally {
+    console.warn = originalWarn;
+  }
+  assert.equal(warnings.length, 1);
+  assert.doesNotMatch(warnings.join('\n'), /not-an-email|Invalid!/);
+  delete process.env.SEED_ADMIN_EMAIL;
+  delete process.env.SEED_ADMIN_PASSWORD;
 });

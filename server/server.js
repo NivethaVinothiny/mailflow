@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { createApp } from './app.js';
 import { connectDB } from './config/db.js';
 import { checkEnv, getAllowedOrigins } from './config/env.js';
+import { seedAdmin } from './utils/seedAdmin.js';
 
 try {
   checkEnv();
@@ -10,6 +11,11 @@ try {
   }
   console.log(`Allowed browser origins: ${getAllowedOrigins().join(', ')}`);
   await connectDB(process.env.MONGO_URI);
+  if (process.env.SEED_ADMIN_EMAIL && process.env.SEED_ADMIN_PASSWORD) {
+    const seedResult = await seedAdmin();
+    if (seedResult === 'seeded') console.log(`Seeded admin account: ${process.env.SEED_ADMIN_EMAIL.trim().toLowerCase()}`);
+    if (seedResult === 'exists') console.log('Admin already exists.');
+  }
 
   const port = Number(process.env.PORT) || 5050;
   createApp().listen(port, (error) => {

@@ -115,3 +115,23 @@ MONGO_URI="your-atlas-string" ADMIN_EMAIL="you@example.com" ADMIN_PASSWORD="your
 
 **Check the backend:** open `https://your-backend/api/health`. It should show `"status":"ok"` and `"database":"connected"`. On Render's free plan the service sleeps when idle, so the first request after a pause can take about a minute.
 
+## Demo admin for reviewers
+
+Set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` in the Render dashboard for the backend service. These values must be kept out of Git and should not be placed in README examples or source files. On startup, the backend seeds the account only when it does not already exist and never overwrites an existing password.
+
+To seed manually, set the variables for the server process and run:
+
+```bash
+cd server
+npm run seed-admin
+```
+
+To verify a deployment without sending email, set `API_URL`, `FRONTEND_URL`, `VERIFY_EMAIL`, and `VERIFY_PASSWORD` in the shell environment and run:
+
+```bash
+cd server
+npm run verify
+```
+
+The verification script checks health, frontend pages, CORS, login and protected history access. It never calls the send-mail endpoint.
+

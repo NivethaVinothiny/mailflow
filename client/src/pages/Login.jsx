@@ -10,8 +10,21 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [copied, setCopied] = useState('');
+  const demoEmail = 'admin@gmail.com';
+  const demoPassword = 'admin123';
 
   if (getToken()) return <Navigate to="/compose" replace />;
+
+  async function copyDemo(value, field) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(field);
+      window.setTimeout(() => setCopied(''), 1500);
+    } catch {
+      setCopied('');
+    }
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -53,6 +66,22 @@ export default function Login() {
         <button className="button" disabled={loading}>
           {loading ? 'Signing in…' : 'Log in'}
         </button>
+
+        <section className="demo-credentials" aria-labelledby="demo-credentials-title">
+          <h2 id="demo-credentials-title">Demo Admin Credentials</h2>
+          <div className="demo-credential">
+            <span><strong>Email</strong><code>{demoEmail}</code></span>
+            <button type="button" className="copy-button" onClick={() => copyDemo(demoEmail, 'email')}>
+              {copied === 'email' ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+          <div className="demo-credential">
+            <span><strong>Password</strong><code>{demoPassword}</code></span>
+            <button type="button" className="copy-button" onClick={() => copyDemo(demoPassword, 'password')}>
+              {copied === 'password' ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+        </section>
       </form>
     </main>
   );

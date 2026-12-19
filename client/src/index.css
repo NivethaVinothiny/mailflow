@@ -132,6 +132,50 @@ p.muted { margin: 0 0 26px; }
 }
 .login h1 { margin-bottom: 4px; font-size: 2rem; }
 .login .card > .muted { margin-bottom: 18px; }
+.demo-credentials {
+  margin-top: 26px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.demo-credentials h2 {
+  margin: 0 0 12px;
+  font-size: 1rem;
+  color: var(--text);
+}
+.demo-credential {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+}
+.demo-credential span {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.demo-credential code {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.copy-button {
+  flex: none;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--deep-purple);
+  background: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.copy-button:focus-visible {
+  outline: 3px solid rgba(167, 139, 250, 0.72);
+  outline-offset: 2px;
+}
 
 fieldset { display: flex; flex-direction: column; border: 0; margin: 0; padding: 0; min-width: 0; }
 label { margin: 16px 0 7px; color: #38334f; font-weight: 600; font-size: 0.9rem; }
